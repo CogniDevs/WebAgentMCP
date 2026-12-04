@@ -1,11 +1,30 @@
-# WebAgentMCP
+**English** | [Русский](README.ru.md)
 
-<details open>
-<summary><b>English</b></summary>
+<div align="center">
+  <h1 style="border-bottom: none">WebAgentMCP</h1>
+  <p>Dual-direction local bridge and MCP host connecting browser-based AI chats to your filesystem, terminal, and external MCP servers — and offloading heavy agent tasks to free web models.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Daemon-Rust-DEA584?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Daemon" />
+    <img src="https://img.shields.io/badge/MCP-Host_%26_Server-0969da?style=for-the-badge" alt="MCP Host" />
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge" alt="MIT License" /></a>
+  </p>
+  <p>
+    <a href="#supported-platforms">Platforms</a> •
+    <a href="#installation">Installation</a> •
+    <a href="#usage">Usage</a> •
+    <a href="#dual-direction-agent-hub">Dual-Direction Hub</a>
+  </p>
+</div>
 
-Autonomous local bridge and MCP host for web AI chats. Turns browser-based AI chats (Google AI Studio, DeepSeek, ChatGPT, Claude, Gemini, Qwen, Kimi, Z.ai) into autonomous local coding agents without paid API keys.
+The system combines a Rust background daemon with a browser extension. The extension waits for generation to finish, extracts `<tool>` calls from the response, and forwards them to the daemon, which runs the requested actions and posts the output back into the chat.
 
-The system combines a lightweight Rust background daemon with a browser extension. The extension waits for generation to finish, intercepts generated `<tool>` calls, and sends them to the daemon. The daemon executes actions on your machine (filesystem operations, terminal commands, MCP servers) and returns output back into the chat.
+```mermaid
+flowchart LR
+  Chat["Browser AI Chat (DeepSeek / Qwen / Claude / Gemini)"] <-->|"Web-to-Local (<tool> tags)"| Ext["Browser Extension"]
+  Ext <-->|"127.0.0.1:5505"| Daemon["webagentmcp Rust Daemon (FS / Terminal / stdio MCP)"]
+  IDE["Coding Agents (Antigravity / Cursor / Claude Code)"] -->|"Agent-to-Web (OpenAI v1 / MCP)"| GW["Gateway (:5506) + Anti-Ban Guard"]
+  GW --> Chat
+```
 
 ## Supported Platforms
 
@@ -70,7 +89,7 @@ The wizard will:
    _(daemon binds to `127.0.0.1:5505` and sets current directory as workspace)_.
 2. Open any supported AI chat in browser.
 3. Open the WebAgentMCP Side Panel in browser and click **"Initialize Agent in Chat"**.
-4. Give the model a task — it will begin inspecting, patching, and testing code autonomously.
+4. Send a task in the chat; the model can then read files, apply edits, and run commands in your workspace.
 
 ### CLI Commands
 
@@ -108,19 +127,24 @@ webagentmcp mcp remove db-server
 
 ## Built-in Tools
 
-- `view_dir` — prints directory tree in ASCII format, respecting `.gitignore` rules and ignoring binaries/caches.
-- `read` — reads entire file, redacting exposed secrets/tokens and paginating large files.
-- `read_lines` — reads exact line range with 1-based line numbering.
-- `search_code` — searches codebase via regex or literal text.
-- `write` — writes or overwrites file (automatically strips accidental markdown fences).
-- `patch` — surgical search/replace block within file.
-- `replace` — bounded line replacement using start/end line bounds.
-- `terminal_run` — synchronous terminal execution (up to 120s) with clean UTF-8 capture.
-- `terminal_bg` — launches long-running background processes (dev servers, builds) returning PID.
-- `terminal_logs` — reads background process stdout/stderr by PID.
-- `terminal_kill` — terminates background PID.
-- `cron_monitor` — waits for N seconds, then returns latest background process logs.
-- `mcp_call` — executes tools on registered external MCP servers.
+<details>
+<summary>13 built-in workspace, terminal, and MCP tools</summary>
+
+- `view_dir`: prints directory tree in ASCII format, respecting `.gitignore` rules and ignoring binaries/caches.
+- `read`: reads an entire file, redacting exposed secrets/tokens and paginating large files.
+- `read_lines`: reads an exact line range with 1-based line numbering.
+- `search_code`: searches the codebase via regex or literal text.
+- `write`: writes or overwrites a file (automatically strips accidental markdown fences).
+- `patch`: replaces a matched text block within a file.
+- `replace`: replaces lines within specified start/end line bounds.
+- `terminal_run`: synchronous terminal execution (up to 120s) with UTF-8 stdout/stderr capture.
+- `terminal_bg`: launches long-running background processes (dev servers, builds) and returns the PID.
+- `terminal_logs`: reads background process stdout/stderr by PID.
+- `terminal_kill`: terminates a background process by PID.
+- `cron_monitor`: waits for N seconds, then returns the latest background process logs.
+- `mcp_call`: executes tools on registered external MCP servers.
+
+</details>
 
 ---
 
@@ -135,13 +159,13 @@ webagentmcp mcp remove db-server
 
 ## Dual-Direction Agent Hub
 
-WebAgentMCP supports two complementary agentic workflows:
+WebAgentMCP supports two workflows:
 
 ### 1. Web-to-Local (Control Local Machine from Web Chat)
 Work inside web chat interfaces (DeepSeek, Qwen, Claude, AI Studio). The model generates `<tool>...</tool>` tags, and the local `webagentmcp` daemon executes them in your workspace, returning stdout directly into the chat.
 
 ### 2. Agent-to-Web (Delegate Heavy Tasks to Free Web Models)
-Coding agents (Antigravity, Claude Code, Cursor, Aider) can delegate heavy refactoring, thinking/reasoning, and vibe-coding tasks to free web models (DeepSeek-R1 with reasoning, Qwen 3.7 Max with search) to save paid tokens.
+Coding agents (Antigravity, Claude Code, Cursor, Aider) can delegate multi-file refactoring and reasoning tasks to free web models (DeepSeek-R1 with reasoning, Qwen 3.7 Max with search) to save paid tokens.
 
 #### Unified OpenAI-compatible Gateway:
 ```bash
@@ -150,185 +174,18 @@ npm run gateway
 Runs at `http://127.0.0.1:5506/v1` and supports:
 - `POST /v1/chat/completions` (JSON & SSE streaming with `reasoning_content`)
 - Models: `deepseek-reasoner` (R1), `deepseek-chat` (V3), `qwen3.7-max`, `qwen3.7-plus`, `qwen-turbo`.
-- **Anti-Ban Guard**: native WASM PoW solver for DeepSeek, session thread reuse, and human-like request jitter (600–2000ms).
+- **Anti-Ban Guard**: native WASM PoW solver for DeepSeek, session thread reuse, and randomized request jitter (600–2000ms).
 
 #### Agent MCP Server:
 ```bash
 npm run mcp
 ```
 Provides tools for external coding agents:
-- `ask_web_model` — single-turn query with thinking/reasoning process extraction.
-- `delegate_vibe_coding` — offload heavy multi-file refactoring and drafting to free web models.
+- `ask_web_model`: single-turn query with thinking/reasoning extraction.
+- `delegate_vibe_coding`: offloads multi-file refactoring and code generation to free web models.
 
 ---
 
 ## License
 
 MIT License. See [LICENSE](LICENSE).
-</details>
-
-<details>
-<summary><b>Русский</b></summary>
-
-Автономный локальный мост и хост MCP-серверов для браузерных AI-чатов. Позволяет веб-моделям (Google AI Studio, DeepSeek, ChatGPT, Claude, Gemini, Qwen, Kimi, Z.ai) безопасно работать с локальными файлами, выполнять команды в терминале и вызывать инструменты внешних MCP-серверов без использования платных API-ключей.
-
-Работает через связку легковесного демона на Rust и расширения для браузера. Расширение отслеживает окончание ответа модели, забирает сгенерированные теги вызова инструментов (`<tool>`), демон выполняет их на машине (файлы, терминал, MCP-серверы) и возвращает результат обратно в диалог.
-
-## Поддерживаемые платформы
-
-- Google AI Studio
-- DeepSeek
-- ChatGPT
-- Claude
-- Gemini
-- Qwen (`chat.qwen.ai`, `chat.qwenlm.ai`)
-- Kimi
-- Z.ai
-
----
-
-## Установка
-
-### 1. Сборка из исходников
-
-Требуется установленный Rust:
-
-```bash
-cd daemon
-cargo build --release
-```
-
-Бинарник появится в `daemon/target/release/webagentmcp-daemon` (или `.exe` на Windows).
-
-### 2. Первичная настройка
-
-Запустите бинарник или выполните команду мастера:
-
-```bash
-webagentmcp setup
-```
-
-Мастер предложит:
-1. Выбрать язык (Русский / English).
-2. Скопировать бинарник в систему и прописать путь в пользовательский `PATH` (будут доступны команды `webagentmcp` и короткий алиас `wamcp`).
-3. Распаковать расширение браузера и скопировать путь к нему в буфер обмена.
-
-### 3. Подключение расширения
-
-- **Chrome / Edge / Brave / Chromium:**
-  1. Перейдите по адресу `chrome://extensions/` (или `edge://extensions/`).
-  2. Включите **Режим разработчика** в правом верхнем углу.
-  3. Нажмите **Загрузить распакованное**.
-  4. Вставьте путь из буфера обмена (`~/.webagentmcp/extension/`).
-
-- **Firefox:**
-  1. Перейдите по адресу `about:debugging#/runtime/this-firefox`.
-  2. Нажмите **Загрузить временное дополнение...** и выберите `manifest.json` в папке расширения.
-
----
-
-## Использование
-
-1. Откройте терминал в папке нужного проекта и выполните:
-   ```bash
-   webagentmcp
-   ```
-   *(демон запустится на `127.0.0.1:5505` и сделает текущую папку рабочей директорией)*.
-2. Откройте нужный AI-чат в браузере.
-3. Откройте боковую панель расширения (Side Panel) и нажмите **«Инициализировать агента в чате»**.
-4. Задайте задачу — модель начнёт автономный цикл чтения, правок и тестирования кода.
-
-### Команды CLI
-
-```bash
-webagentmcp                # Запуск сервера в текущей папке
-webagentmcp -d /path/dir   # Запуск с указанием рабочей папки
-webagentmcp --tray         # Запуск в фоновом режиме со значком в трее
-webagentmcp stop           # Остановка запущенного демона
-webagentmcp status         # Проверка порта, рабочей папки и активных MCP
-webagentmcp workspace get  # Показать текущую рабочую папку
-webagentmcp workspace set <path> # Изменить рабочую папку на лету
-webagentmcp setup          # Повторный запуск мастера установки/обновления
-webagentmcp uninstall      # Полное удаление файлов из ~/.webagentmcp
-```
-
-### Управление MCP-серверами (Model Context Protocol)
-
-Демон умеет подключать внешние MCP-серверы, работающие через `stdio` (JSON-RPC), и пробрасывать их схемы инструментов в чат:
-
-```bash
-# Добавить сервер (например, PostgreSQL)
-webagentmcp mcp add db-server npx -y @modelcontextprotocol/server-postgres postgresql://localhost/mydb
-
-# Список настроенных серверов
-webagentmcp mcp list
-
-# Включение / отключение без удаления
-webagentmcp mcp toggle db-server off
-
-# Удаление сервера
-webagentmcp mcp remove db-server
-```
-
----
-
-## Встроенные инструменты агента
-
-- `view_dir` — вывод дерева проекта в формате ASCII с фильтрацией бинарников, локфайлов и правил `.gitignore`.
-- `read` — чтение файла целиком с маскированием секретов и пагинацией, если файл слишком большой.
-- `read_lines` — построчное чтение заданного диапазона строк.
-- `search_code` — поиск по кодовой базе (регулярное выражение или подстрока).
-- `write` — создание или полная перезапись файла (с очисткой случайных markdown-обёрток).
-- `patch` — точечная замена блока кода по поисковому фрагменту.
-- `replace` — замена блока с ограничением номерами начальной и конечной строк.
-- `terminal_run` — синхронное выполнение команд (сборка, тесты, git) с тайм-аутом до 120 с.
-- `terminal_bg` — запуск долгоживущих процессов (dev-серверы, npm install) с возвратом PID.
-- `terminal_logs` — чтение логов фонового процесса по его PID.
-- `terminal_kill` — завершение процесса по PID.
-- `cron_monitor` — пауза на N секунд с последующим автоматическим возвратом вывода фонового процесса.
-- `mcp_call` — вызов инструментов из подключенных MCP-серверов.
-
----
-
-## Особенности работы и устранение проблем
-
-- **Кодировка консоли на Windows:** демон использует декодер `CP_OEMCP` (CP866), предотвращая появление знаков «» в кириллических путях и выводе `cmd.exe`.
-- **Переносы строк CRLF / LF:** в инструментах `patch` и `replace` переносы строк нормализуются автоматически, исключая сбои сопоставления между файлами на диске и текстом из браузера.
-- **Слишком большой вывод:** если результат команды или файл превышает допустимый лимит чата, демон отдаёт первую часть с указанием общего числа строк и точной командой для дочитывания следующего куска (`<tool='read_lines'>`), а полный лог сохраняет в `.webagentmcp/last_output.txt`.
-- **Фоновый режим:** при запуске с флагом `--tray` окно консоли отсоединяется, а управление переходит в системный трей. Остановка из терминала выполняется командой `webagentmcp stop`.
-
----
-
-## Двусторонний режим (Dual-Direction Agent Hub)
-
-WebAgentMCP поддерживает два дополняющих друг друга сценария:
-
-### 1. Web-to-Local (Управление компьютером из браузера)
-Вы находитесь в веб-интерфейсе (DeepSeek, Qwen, Claude, AI Studio), отправляете запрос модели, модель генерирует теги `<tool>...</tool>`, локальный демон `webagentmcp` выполняет действия в терминале или файлах и возвращает результат в диалог.
-
-### 2. Agent-to-Web (Делегирование задач веб-моделям для экономии токенов)
-Внешние агенты (Antigravity, Claude Code, Cursor, Aider) могут использовать бесплатные веб-модели (DeepSeek-R1 с reasoning, Qwen 3.7 Max с поиском) для тяжелых вычислительных задач и вайбкодинга без затрат на платные токены.
-
-#### Запуск единого шлюза (OpenAI-compatible):
-```bash
-npm run gateway
-```
-Шлюз поднимается на `http://127.0.0.1:5506/v1` и поддерживает:
-- `POST /v1/chat/completions` (с потоковым SSE и передачей `reasoning_content`)
-- Модели: `deepseek-reasoner` (R1), `deepseek-chat` (V3), `qwen3.7-max`, `qwen3.7-plus`, `qwen-turbo`.
-- **Anti-Ban Guard**: автоматический расчет WASM PoW для DeepSeek, сессионный троттлинг и рандомизированный джиттер между запросами.
-
-#### Использование через MCP Server:
-```bash
-npm run mcp
-```
-Предоставляет агентам инструменты:
-- `ask_web_model` — разовый запрос к DeepSeek/Qwen с получением цепочки рассуждений.
-- `delegate_vibe_coding` — отправка объемной задачи на рефакторинг/написание кода с получением готового решения.
-
----
-
-## Лицензия
-
-MIT License. См. файл [LICENSE](LICENSE).
-</details>
